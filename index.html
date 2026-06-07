@@ -49,6 +49,13 @@
       opacity: 1;
       transform: translateY(0);
     }
+    .status.confirm {
+      background: rgba(80, 45, 0, 0.95);
+      color: #ff9f1c;
+      border: 2px solid #ff9f1c;
+      opacity: 1;
+      transform: translateY(0);
+    }
     .status.err { 
       background: rgba(74, 26, 26, 0.9); 
       color: #e94560; 
@@ -122,6 +129,7 @@
   var urlActual = "";
   var minutosRestantes = 0;
   var timerInterval = null;
+  var statusBloqueado = false;
 
   function formatTiempo(minutos) {
     if (minutos <= 0) return "Acceso caducado";
@@ -217,10 +225,12 @@
       }
 
       if (topic === "garaje/confirmacion" && msg === "1") {
-        st.textContent = "✓ Puerta abierta confirmada"; st.className = "status ok";
-        setTimeout(function() { 
-          st.className = "status"; 
-          setTimeout(function() { st.textContent = ""; }, 400); 
+        statusBloqueado = true;
+        st.textContent = "✓ Puerta abierta confirmada"; st.className = "status confirm";
+        setTimeout(function() {
+          statusBloqueado = false;
+          st.className = "status";
+          setTimeout(function() { st.textContent = ""; }, 400);
         }, 5000);
       }
 
@@ -228,19 +238,27 @@
         btn.disabled = false;
         if (msg === "1") {
           btn.classList.remove("error"); btn.classList.add("abierto"); btn.textContent = "✓";
-          st.textContent = "✓ Acceso concedido"; st.className = "status ok";
-          setTimeout(function() { 
-            btn.classList.remove("abierto"); btn.textContent = "ABRIR"; 
-            st.className = "status"; 
-            setTimeout(function() { st.textContent = ""; }, 400);
+          if (!statusBloqueado) {
+            st.textContent = "✓ Acceso concedido"; st.className = "status ok";
+          }
+          setTimeout(function() {
+            btn.classList.remove("abierto"); btn.textContent = "ABRIR";
+            if (!statusBloqueado) {
+              st.className = "status";
+              setTimeout(function() { st.textContent = ""; }, 400);
+            }
           }, 3000);
         } else {
           btn.classList.add("error"); btn.textContent = "✗";
-          st.textContent = "Token inválido o caducado"; st.className = "status err";
-          setTimeout(function() { 
-            btn.classList.remove("error"); btn.textContent = "ABRIR"; 
-            st.className = "status"; 
-            setTimeout(function() { st.textContent = ""; }, 400);
+          if (!statusBloqueado) {
+            st.textContent = "Token inválido o caducado"; st.className = "status err";
+          }
+          setTimeout(function() {
+            btn.classList.remove("error"); btn.textContent = "ABRIR";
+            if (!statusBloqueado) {
+              st.className = "status";
+              setTimeout(function() { st.textContent = ""; }, 400);
+            }
           }, 4000);
         }
       }
@@ -268,17 +286,21 @@
     var btn = document.getElementById("btnAbrir");
     var st  = document.getElementById("status");
     btn.disabled = true; btn.textContent = "...";
-    st.textContent = modoInvitado ? "Validando acceso..." : "Enviando orden...";
-    st.className = "status ok";
+    if (!statusBloqueado) {
+      st.textContent = modoInvitado ? "Validando acceso..." : "Enviando orden...";
+      st.className = "status ok";
+    }
     if (modoInvitado) {
       client.publish("garaje/invitado", tokenInvitado);
     } else {
       client.publish("garaje/abrir", "1");
       btn.classList.add("abierto"); btn.textContent = "✓";
-      setTimeout(function() { 
-        btn.disabled = false; btn.classList.remove("abierto"); btn.textContent = "ABRIR"; 
-        st.className = "status"; 
-        setTimeout(function() { st.textContent = ""; }, 400);
+      setTimeout(function() {
+        btn.disabled = false; btn.classList.remove("abierto"); btn.textContent = "ABRIR";
+        if (!statusBloqueado) {
+          st.className = "status";
+          setTimeout(function() { st.textContent = ""; }, 400);
+        }
       }, 3000);
     }
   }
