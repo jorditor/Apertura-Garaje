@@ -1,337 +1,1148 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="ca">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Garaje</title>
-  <script src="https://cdn.jsdelivr.net/npm/mqtt/dist/mqtt.min.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Control d'Accessos</title>
+  <link rel="manifest" href="manifest.json" />
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: Arial, sans-serif; background: #1a1a2e; color: #eee; min-height: 100vh; display: flex; justify-content: center; align-items: flex-start; padding-top: 40px; }
-    .container { text-align: center; padding: 20px 30px; width: 100%; max-width: 380px; position: relative; }
-    h1 { font-size: 22px; color: #aaa; letter-spacing: 3px; text-transform: uppercase; margin-bottom: 6px; }
-    .subtitulo { font-size: 13px; color: #555; margin-bottom: 16px; }
-    .estado-mqtt { font-size: 13px; padding: 6px 16px; border-radius: 20px; display: inline-block; margin-bottom: 30px; }
-    .conectado    { background: #1a4a1a; color: #4ecca3; border: 1px solid #4ecca3; }
-    .desconectado { background: #4a1a1a; color: #e94560; border: 1px solid #e94560; }
-    .conectando   { background: #3a3a1a; color: #f0c040; border: 1px solid #f0c040; }
-    .btn-abrir {
-      background: radial-gradient(circle at 35% 35%, #ff6b6b, #e94560);
-      color: white; border: none; border-radius: 50%;
-      width: 150px; height: 150px; font-size: 20px; font-weight: bold;
-      cursor: pointer; letter-spacing: 2px;
-      box-shadow: 0 0 30px rgba(233,69,96,0.4);
-      transition: all 0.15s; display: block; margin: 0 auto 20px;
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-alt: #273549;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --occupied: #d97706;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --whatsapp: #22c55e;
+      --exit: #38bdf8;
     }
-    .btn-abrir:active:not(:disabled) { transform: scale(0.93); }
-    .btn-abrir:disabled { background: radial-gradient(circle at 35% 35%, #555, #444); box-shadow: none; cursor: not-allowed; }
-    .btn-abrir.abierto { background: radial-gradient(circle at 35% 35%, #4ecca3, #2eaa83); box-shadow: 0 0 30px rgba(78,204,163,0.5); }
-    .btn-abrir.error   { background: radial-gradient(circle at 35% 35%, #e94560, #c0392b); }
-    
-    /* --- RECUADRO VISTOSO PARA MENSAJES (STATUS) --- */
-    .status { 
-      font-size: 14px; 
-      font-weight: bold;
-      margin: 15px auto;
-      padding: 12px 20px;
-      border-radius: 10px;
-      opacity: 0;
-      transform: translateY(-10px);
-      transition: all 0.4s ease;
-      display: block;
-      max-width: 90%;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding-bottom: 40px; }
+
+    #lockScreen {
+      position: fixed; inset: 0; z-index: 100; background: var(--bg);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px;
     }
-    .status.ok  { 
-      background: rgba(26, 74, 26, 0.9); 
-      color: #4ecca3; 
-      border: 2px solid #4ecca3;
-      opacity: 1;
-      transform: translateY(0);
+    .lock-box {
+      width: 100%; max-width: 340px; background: var(--card); border: 1px solid var(--border);
+      border-radius: 18px; padding: 24px; text-align: center; box-shadow: 0 12px 32px rgba(0,0,0,0.45);
     }
-    .status.confirm {
-      background: rgba(80, 45, 0, 0.95);
-      color: #ff9f1c;
-      border: 2px solid #ff9f1c;
-      opacity: 1;
-      transform: translateY(0);
+    .lock-icon { font-size: 2.4rem; margin-bottom: 10px; }
+    .lock-title { font-size: 1.2rem; font-weight: 700; margin-bottom: 6px; }
+    .lock-sub { font-size: 0.85rem; color: var(--muted); margin-bottom: 18px; }
+    .pin-dots { display: flex; justify-content: center; gap: 12px; margin-bottom: 20px; }
+    .pin-dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--primary); transition: 0.15s; }
+    .pin-dot.filled { background: var(--primary); transform: scale(1.1); }
+    .pin-dot.error { border-color: var(--danger); background: var(--danger); }
+    .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .key-btn {
+      background: var(--card-alt); color: var(--text); border: 1px solid var(--border);
+      border-radius: 12px; padding: 15px 0; font-size: 1.25rem; font-weight: 700; cursor: pointer;
     }
-    .status.err { 
-      background: rgba(74, 26, 26, 0.9); 
-      color: #e94560; 
-      border: 2px solid #e94560;
-      opacity: 1;
-      transform: translateY(0);
+    .key-btn:active { background: var(--primary); }
+
+    header {
+      position: sticky; top: 0; z-index: 20;
+      background: rgba(15, 23, 42, 0.94); backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 16px; display: flex; justify-content: space-between; align-items: center;
     }
-    
-    .token-badge { background: #0f3460; border: 1px solid #2e6da4; border-radius: 8px; padding: 8px 16px; font-size: 12px; color: #aaa; margin-bottom: 20px; display: inline-block; }
-    .token-badge span { color: #4ecca3; font-weight: bold; letter-spacing: 2px; }
-    .tiempo-restante { font-size: 13px; color: #f0c040; margin-top: 6px; min-height: 18px; }
-    
-    /* --- ESTADOS DE LA PUERTA --- */
-    .puerta-estado {
-      font-size: 14px; padding: 6px 16px; border-radius: 20px;
-      display: inline-block; margin-bottom: 16px; transition: all 0.5s;
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .dot { width: 11px; height: 11px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 8px var(--danger); transition: 0.3s; }
+    .dot.online { background: var(--success); box-shadow: 0 0 8px var(--success); }
+    h1 { font-size: 1.05rem; font-weight: 700; }
+    .sub-status { font-size: 0.72rem; color: var(--muted); }
+    .header-actions { display: flex; align-items: center; gap: 8px; }
+    .lang-switch { display: flex; background: var(--card); border-radius: 8px; border: 1px solid var(--border); overflow: hidden; }
+    .lang-btn { background: transparent; color: var(--muted); border: none; padding: 6px 10px; font-size: 0.78rem; font-weight: 700; cursor: pointer; }
+    .lang-btn.active { background: var(--primary); color: #fff; }
+
+    .container { max-width: 680px; margin: 0 auto; padding: 14px; display: flex; flex-direction: column; gap: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; box-shadow: 0 4px 14px rgba(0,0,0,0.25); }
+    .card-title { font-size: 0.9rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+    button {
+      border: none; border-radius: 10px; padding: 12px 14px; font-size: 0.9rem; font-weight: 600;
+      cursor: pointer; transition: transform 0.08s; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
     }
-    /* El estado abierto se mantiene intacto en verde */
-    .puerta-abierta { background: #1a4a1a; color: #4ecca3; border: 1px solid #4ecca3; }
-    /* Cambiado a un rojo destacado con letras blancas */
-    .puerta-cerrada { background: #4a1a1a; color: #fff;    border: 1px solid #e94560; }
-    .puerta-unknown { display: none; }
-    
-    /* Sección invitar — solo modo admin */
-    .seccion-invitar { margin-top: 10px; border-top: 1px solid #2a2a4a; padding-top: 20px; }
-    .seccion-invitar h2 { font-size: 14px; color: #aaa; margin-bottom: 14px; letter-spacing: 1px; }
-    .btn-inv { background: #0f3460; color: #4ecca3; border: 1px solid #2e6da4; border-radius: 8px; padding: 10px 20px; font-size: 14px; cursor: pointer; width: 100%; margin-bottom: 16px; }
-    .btn-inv:disabled { opacity: 0.5; cursor: not-allowed; }
-    .enlace-generado { background: #0a2040; border: 1px solid #2e6da4; border-radius: 8px; padding: 12px; margin-bottom: 10px; display: none; }
-    .enlace-token { font-size: 22px; font-weight: bold; color: #4ecca3; letter-spacing: 3px; margin-bottom: 8px; }
-    .enlace-url { font-size: 11px; color: #888; word-break: break-all; margin-bottom: 10px; }
-    .btn-copiar { background: #e94560; color: #fff; border: none; border-radius: 6px; padding: 8px 20px; font-size: 13px; cursor: pointer; }
-    .btn-copiar.copiado { background: #2eaa83; }
-    .tokens-activos { text-align: left; }
-    .token-item { background: #0f2040; border-radius: 6px; padding: 8px 12px; margin-bottom: 6px; font-size: 12px; display: flex; justify-content: space-between; align-items: center; }
-    .token-item-code { color: #4ecca3; font-weight: bold; letter-spacing: 2px; }
-    .token-item-tiempo { color: #888; }
+    button:active { transform: scale(0.97); }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-occupied { background: var(--occupied); color: #fff; }
+    .btn-success { background: var(--success); color: #052e16; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-warning { background: var(--warning); color: #451a03; }
+    .btn-ghost { background: var(--card-alt); color: var(--text); border: 1px solid var(--border); }
+    .btn-wa { background: var(--whatsapp); color: #052e16; font-weight: 700; }
+    .btn-sm { padding: 9px 8px; font-size: 0.8rem; border-radius: 8px; }
+
+    .form-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-bottom: 10px; }
+    label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+    select, input {
+      width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 10px; padding: 11px 12px; font-size: 0.95rem; outline: none; transition: border-color 0.25s, box-shadow 0.25s;
+    }
+    input.rfid-flash {
+      border-color: var(--success);
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.35);
+    }
+
+    .days-picker { display: none; margin-bottom: 12px; }
+    .days-picker.show { display: block; }
+    .days-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 4px; }
+    .day-btn {
+      padding: 9px 2px; font-size: 0.78rem; font-weight: 700; border-radius: 8px;
+      background: var(--bg); color: var(--muted); border: 1px solid var(--border);
+    }
+    .day-btn.active { background: var(--primary); color: #fff; border-color: #60a5fa; }
+
+    .box-item {
+      min-width: 0; overflow: hidden;
+      background: var(--card-alt); border: 1px solid var(--border); border-radius: 12px;
+      padding: 11px; display: flex; flex-direction: column; gap: 8px; transition: 0.25s;
+    }
+    .box-item.occupied { border-color: var(--warning); background: rgba(245, 158, 11, 0.12); }
+    .box-item.inside { border-color: var(--success); background: rgba(16, 185, 129, 0.14); }
+    .box-item.locked { border-color: var(--danger); background: rgba(239, 68, 68, 0.12); }
+    .box-head { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 0.9rem; gap: 4px; }
+    .box-title-wrap { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; }
+    .box-title-wrap > span:first-child { white-space: nowrap; }
+    .box-plan {
+      font-size: 0.65rem; font-weight: 600; color: #93c5fd;
+      background: rgba(59, 130, 246, 0.18); border: 1px solid rgba(59, 130, 246, 0.35);
+      padding: 1px 5px; border-radius: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .box-info {
+      min-width: 0; overflow: hidden;
+      background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(51, 65, 85, 0.7);
+      border-radius: 8px; padding: 7px 8px; font-size: 0.75rem; color: var(--muted);
+      display: flex; flex-direction: column; gap: 4px; min-height: 46px; justify-content: center;
+    }
+    .box-info-pin {
+      width: 100%; color: #f8fafc; font-weight: 700;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .box-info-times { display: flex; justify-content: space-between; gap: 4px; font-variant-numeric: tabular-nums; font-size: 0.73rem; }
+    .time-in { color: #6ee7b7; font-weight: 600; white-space: nowrap; }
+    .time-out { color: #7dd3fc; font-weight: 600; white-space: nowrap; }
+    .box-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+
+    .badge { font-size: 0.66rem; padding: 2px 6px; border-radius: 999px; font-weight: 700; white-space: nowrap; flex-shrink: 0; }
+    .badge-ok { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+    .badge-lock { background: rgba(239, 68, 68, 0.25); color: #fca5a5; }
+    .badge-pend { background: rgba(245, 158, 11, 0.22); color: #fcd34d; }
+    .badge-week { background: rgba(59, 130, 246, 0.25); color: #93c5fd; }
+    .badge-exit { background: rgba(56, 189, 248, 0.22); color: #7dd3fc; }
+
+    .pin-card {
+      background: var(--card-alt); border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .pin-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .pin-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.2rem; font-weight: 800; letter-spacing: 0.06em; color: #fff; }
+    .pin-meta { font-size: 0.8rem; color: var(--muted); line-height: 1.4; }
+    .pin-actions { display: flex; gap: 8px; margin-top: 2px; }
+    .pin-actions button { flex: 1; }
+
+    .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+    .tab-btn {
+      flex: 1; padding: 8px; font-size: 0.8rem; border-radius: 8px;
+      background: var(--bg); color: var(--muted); border: 1px solid var(--border);
+    }
+    .tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+    .log-list { max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+    .io-row {
+      background: var(--bg); padding: 9px 11px; border-radius: 9px;
+      border-left: 4px solid var(--success); display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .io-row.out { border-left-color: var(--exit); }
+    .io-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .io-title { font-size: 0.85rem; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .io-sub { font-size: 0.74rem; color: var(--muted); }
+    .io-right { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex-shrink: 0; }
+    .io-time { font-size: 0.76rem; color: var(--muted); font-weight: 600; }
+
+    .log-row { font-size: 0.78rem; background: var(--bg); padding: 8px 10px; border-radius: 8px; border-left: 3px solid var(--primary); display: flex; justify-content: space-between; gap: 8px; }
+    .log-row.err { border-left-color: var(--danger); }
+    .log-row.ok { border-left-color: var(--success); }
+
+    .toast {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+      background: #020617; color: #fff; border: 1px solid var(--border);
+      padding: 10px 18px; border-radius: 999px; font-size: 0.85rem; font-weight: 600;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.5); opacity: 0; pointer-events: none; transition: 0.25s; z-index: 50;
+    }
+    .toast.show { opacity: 1; bottom: 26px; }
   </style>
 </head>
 <body>
-<div class="container">
-  <h1>ENTRADA</h1>
-  <div class="subtitulo" id="subtitulo"></div>
-  <div class="estado-mqtt desconectado" id="estadoMqtt">● Desconectado</div>
-  <div id="tokenBadge"></div>
-  <div class="puerta-estado puerta-unknown" id="puertaEstado"></div>
-  <button class="btn-abrir" id="btnAbrir" onclick="abrir()" disabled>ABRIR</button>
-  <div class="status" id="status"></div>
-  <div class="tiempo-restante" id="tiempoRestante"></div>
 
-  <div class="seccion-invitar" id="secInvitar" style="display:none">
-    <h2>INVITAR</h2>
-    <button class="btn-inv" id="btnGenerar" onclick="generarEnlace()" disabled>Generar enlace (1h)</button>
-    <div class="enlace-generado" id="enlaceGenerado">
-      <div class="enlace-token" id="tokenGenerado"></div>
-      <div class="enlace-url" id="urlGenerada"></div>
-      <button class="btn-copiar" id="btnCopiar" onclick="copiarEnlace()">Copiar enlace</button>
+<div id="lockScreen">
+  <div class="lock-box">
+    <div class="lock-icon">🔐</div>
+    <div class="lock-title" data-i18n="lockTitle">Accés Administrador</div>
+    <div class="lock-sub" data-i18n="lockSub">Introdueix el PIN de gestió</div>
+    <div class="pin-dots" id="pinDots">
+      <div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div>
+    </div>
+    <div class="keypad">
+      <button class="key-btn" onclick="pressPin('1')">1</button>
+      <button class="key-btn" onclick="pressPin('2')">2</button>
+      <button class="key-btn" onclick="pressPin('3')">3</button>
+      <button class="key-btn" onclick="pressPin('4')">4</button>
+      <button class="key-btn" onclick="pressPin('5')">5</button>
+      <button class="key-btn" onclick="pressPin('6')">6</button>
+      <button class="key-btn" onclick="pressPin('7')">7</button>
+      <button class="key-btn" onclick="pressPin('8')">8</button>
+      <button class="key-btn" onclick="pressPin('9')">9</button>
+      <button class="key-btn" onclick="clearAdminPin()" style="font-size:0.9rem; color:var(--muted);">C</button>
+      <button class="key-btn" onclick="pressPin('0')">0</button>
+      <button class="key-btn" onclick="delAdminPin()" style="font-size:1rem;">⌫</button>
     </div>
   </div>
 </div>
 
+<header>
+  <div class="brand">
+    <div id="connDot" class="dot"></div>
+    <div>
+      <h1 data-i18n="appTitle">Control d'Accessos</h1>
+      <div id="connText" class="sub-status" data-i18n="connecting">Connectant a EMQX...</div>
+    </div>
+  </div>
+  <div class="header-actions">
+    <div class="lang-switch">
+      <button id="btnCa" class="lang-btn active" onclick="setLang('ca')">CA</button>
+      <button id="btnEs" class="lang-btn" onclick="setLang('es')">ES</button>
+    </div>
+    <button class="btn-ghost btn-sm" onclick="borrarCredencialesMQTT()" title="Canviar clau MQTT">🔑</button>
+    <button class="btn-ghost btn-sm" onclick="lockApp()" title="Bloquejar pantalla">🔒</button>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- 1. GENERAR NOU ACCÉS O CLAUER -->
+  <section class="card">
+    <div class="card-title" data-i18n="newAccessTitle">Nou accés o clauer</div>
+    <div class="form-row">
+      <div>
+        <label data-i18n="selectBox">Destí d'accés</label>
+        <select id="selBox"></select>
+      </div>
+      <div>
+        <label data-i18n="duration">Durada de l'accés</label>
+        <select id="selDuration" onchange="onDurationChange()">
+          <option value="60" data-i18n="dur1h">1 hora</option>
+          <option value="120" data-i18n="dur2h">2 hores</option>
+          <option value="240" data-i18n="dur4h">4 hores</option>
+          <option value="480" data-i18n="dur8h">8 hores</option>
+          <option value="1440" selected data-i18n="dur24h">24 hores (1 dia)</option>
+          <option value="4320" data-i18n="dur3d">3 dies</option>
+          <option value="10080" data-i18n="dur7d">7 dies</option>
+          <option value="weekly" data-i18n="durWeekly">📅 Dies de la setmana (recurrent)</option>
+          <option value="5256000" data-i18n="durPerm">Permanent (Clauer / Fix)</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="daysPicker" class="days-picker">
+      <label data-i18n="pickDaysLabel">Selecciona els dies autoritzats (24 h cada dia):</label>
+      <div class="days-grid" id="daysGrid"></div>
+    </div>
+
+    <div class="form-row">
+      <div>
+        <label data-i18n="clientLabel">Nom client / clauer (màx. 22)</label>
+        <input id="inpNote" type="text" maxlength="22" placeholder="Ex: Joan Garriga" />
+      </div>
+      <div>
+        <label data-i18n="pinLabel">Codi PIN o ID Clauer</label>
+        <div style="display:flex; gap:6px;">
+          <input id="inpPin" type="text" maxlength="10" inputmode="numeric" />
+          <button type="button" class="btn-ghost btn-sm" onclick="genRandomPin()" title="Generar PIN">🎲</button>
+        </div>
+      </div>
+    </div>
+    <button class="btn-primary" style="width:100%; margin-top:4px;" onclick="crearAcceso()" data-i18n="btnCreateSync">
+      Guardar i enviar al controlador
+    </button>
+  </section>
+
+  <!-- 2. OBERTURA MANUAL, PRESÈNCIA EN VIU I BLOQUEJOS (2 PER FILA) -->
+  <section class="card">
+    <div class="card-title">
+      <span data-i18n="remoteControl">Obertura remota i presència</span>
+      <span id="sysLockBadge" class="badge badge-ok" data-i18n="sysActive">SISTEMA ACTIU</span>
+    </div>
+    <div class="grid-2" style="margin-bottom:12px;">
+      <button class="btn-success" onclick="cmdAbrirPrincipal()" data-i18n="btnOpenMain">
+        🚪 Obrir Porta Principal
+      </button>
+      <button id="btnSysLock" class="btn-danger" onclick="toggleSystemLock()" data-i18n="btnLockAll">
+        🔒 Bloquejar TOT
+      </button>
+    </div>
+    <div class="grid-2" id="boxesGrid"></div>
+  </section>
+
+  <!-- 3. CODIS I CLAUERS ACTIUS -->
+  <section class="card">
+    <div class="card-title">
+      <span data-i18n="activePinsTitle">Codis i clauers actius</span>
+      <div style="display:flex; gap:6px;">
+        <button class="btn-ghost btn-sm" onclick="activarPortalWiFi()">📶 Wi-Fi</button>
+        <button class="btn-ghost btn-sm" onclick="syncListaConESP32()" data-i18n="btnForceSync">↻ Reenviar</button>
+      </div>
+    </div>
+    <div id="pinsList"></div>
+  </section>
+
+  <!-- 4. REGISTRE VISUAL D'ENTRADES I SORTIDES + REGISTRE TÈCNIC -->
+  <section class="card">
+    <div class="card-title">
+      <span data-i18n="liveEvents">Control d'entrades i sortides</span>
+      <button class="btn-ghost btn-sm" onclick="clearLogs()" data-i18n="btnClear">Netejar</button>
+    </div>
+    <div class="tabs">
+      <button id="tabIO" class="tab-btn active" onclick="setLogTab('io')" data-i18n="tabIO">🟢 Entrades / Sortides</button>
+      <button id="tabTech" class="tab-btn" onclick="setLogTab('tech')" data-i18n="tabTech">⚙️ Registre tècnic</button>
+    </div>
+    <div id="ioList" class="log-list"></div>
+    <div id="logList" class="log-list" style="display:none;"></div>
+  </section>
+
+</div>
+
+<div id="toast" class="toast"></div>
+
 <script>
-  var BROKER         = "wss://d3c63be4f2464ff7a1d80943eae17c28.s1.eu.hivemq.cloud:8884/mqtt";
-  var USER           = "Jordi";
-  var PASS           = "1923Jtlcom.";
-  var BASE_URL = "https://jorditor.github.io/invitado-garaje/?t=";
+  const ADMIN_PIN       = "2580";
+  const BROKER_URL      = "wss://dfcff0f8.ala.eu-central-1.emqxsl.com:8084/mqtt";
+  const TOPIC_CMD       = "local/acceso/cmd";
+  const TOPIC_EVENTS    = "local/acceso/eventos";
+  const TOPIC_STATE     = "local/acceso/estado";
+  const TOPIC_ESP_STATE = "local/acceso/esp_estado";
 
-  var client = null;
-  var modoInvitado = false;
-  var tokenInvitado = "";
-  var urlActual = "";
-  var minutosRestantes = 0;
-  var timerInterval = null;
-  var statusBloqueado = false;
+  // Credenciales guardadas solo en el dispositivo (nunca en GitHub)
+  let MQTT_USER = localStorage.getItem("mqtt_user");
+  let MQTT_PASS = localStorage.getItem("mqtt_pass");
 
-  function formatTiempo(minutos) {
-    if (minutos <= 0) return "Acceso caducado";
-    var h = Math.floor(minutos / 60);
-    var m = minutos % 60;
-    if (h > 0) return "Acceso válido: " + h + "h " + m + "min";
-    return "Acceso válido: " + m + " min";
-  }
-
-  function iniciarCuentaAtras(minutos) {
-    minutosRestantes = minutes || minutos;
-    document.getElementById("tiempoRestante").textContent = formatTiempo(minutosRestantes);
-    if (timerInterval) clearInterval(timerInterval);
-    timerInterval = setInterval(function() {
-      minutosRestantes--;
-      if (minutosRestantes <= 0) {
-        document.getElementById("tiempoRestante").textContent = "⚠ Acceso caducado";
-        document.getElementById("tiempoRestante").style.color = "#e94560";
-        document.getElementById("btnAbrir").disabled = true;
-        clearInterval(timerInterval);
-      } else {
-        document.getElementById("tiempoRestante").textContent = formatTiempo(minutosRestantes);
-      }
-    }, 60000);
-  }
-
-  function getToken() {
-    var params = new URLSearchParams(window.location.search);
-    return params.get("t") ? params.get("t").toUpperCase() : "";
-  }
-
-  function setEstado(s) {
-    var el = document.getElementById("estadoMqtt");
-    var btn = document.getElementById("btnAbrir");
-    var btnGen = document.getElementById("btnGenerar");
-    if (s === "conectado") {
-      el.textContent = "● Conectado"; el.className = "estado-mqtt conectado";
-      btn.disabled = false;
-      if (!modoInvitado && btnGen) btnGen.disabled = false;
-    } else if (s === "conectando") {
-      el.textContent = "● Conectando..."; el.className = "estado-mqtt conectando";
-      btn.disabled = true;
-    } else {
-      el.textContent = "● Desconectado"; el.className = "estado-mqtt desconectado";
-      btn.disabled = true;
-      if (btnGen) btnGen.disabled = true;
+  if (!MQTT_USER || !MQTT_PASS) {
+    MQTT_USER = (prompt("Usuari MQTT (EMQX):", "jorditor") || "").trim();
+    MQTT_PASS = prompt("Contrasenya MQTT (EMQX):", "") || "";
+    if (MQTT_USER && MQTT_PASS) {
+      localStorage.setItem("mqtt_user", MQTT_USER);
+      localStorage.setItem("mqtt_pass", MQTT_PASS);
     }
   }
 
-  function conectar() {
-    setEstado("conectando");
-    var clientId = "web_garaje_" + Math.random().toString(16).substr(2, 8);
-    client = mqtt.connect(BROKER, { clientId: clientId, username: USER, password: PASS, reconnectPeriod: 5000, keepalive: 30 });
-
-    client.on("connect", function() {
-      setEstado("conectado");
-      client.subscribe("garaje/confirmacion");
-      client.subscribe("garaje/token_ok");
-      client.subscribe("garaje/token_generado");
-      client.subscribe("garaje/tiempo_token");
-      client.subscribe("garaje/puerta");
-      if (modoInvitado) client.publish("garaje/consulta_token", tokenInvitado);
-    });
-
-    client.on("error", function() { setEstado("desconectado"); });
-    client.on("offline", function() { setEstado("desconectado"); });
-
-    client.on("message", function(topic, payload) {
-      var msg = payload.toString();
-      var btn = document.getElementById("btnAbrir");
-      var st  = document.getElementById("status");
-
-      if (topic === "garaje/tiempo_token") {
-        var mins = parseInt(msg);
-        if (mins > 0) {
-          iniciarCuentaAtras(mins);
-        } else {
-          document.getElementById("tiempoRestante").textContent = "⚠ Acceso caducado";
-          document.getElementById("tiempoRestante").style.color = "#e94560";
-          document.getElementById("btnAbrir").disabled = true;
-        }
-      }
-
-      if (topic === "garaje/puerta") {
-        var el = document.getElementById("puertaEstado");
-        if (msg === "abierta") {
-          el.textContent = "▲ Puerta abierta";
-          el.className = "puerta-estado puerta-abierta";
-        } else {
-          el.textContent = "▼ Puerta cerrada";
-          el.className = "puerta-estado puerta-cerrada";
-        }
-      }
-
-      if (topic === "garaje/confirmacion" && msg === "1") {
-        statusBloqueado = true;
-        st.textContent = "✓ Puerta abierta confirmada"; st.className = "status confirm";
-        setTimeout(function() {
-          statusBloqueado = false;
-          st.className = "status";
-          setTimeout(function() { st.textContent = ""; }, 400);
-        }, 5000);
-      }
-
-      if (topic === "garaje/token_ok") {
-        btn.disabled = false;
-        if (msg === "1") {
-          btn.classList.remove("error"); btn.classList.add("abierto"); btn.textContent = "✓";
-          if (!statusBloqueado) {
-            st.textContent = "✓ Acceso concedido"; st.className = "status ok";
-          }
-          setTimeout(function() {
-            btn.classList.remove("abierto"); btn.textContent = "ABRIR";
-            if (!statusBloqueado) {
-              st.className = "status";
-              setTimeout(function() { st.textContent = ""; }, 400);
-            }
-          }, 3000);
-        } else {
-          btn.classList.add("error"); btn.textContent = "✗";
-          if (!statusBloqueado) {
-            st.textContent = "Token inválido o caducado"; st.className = "status err";
-          }
-          setTimeout(function() {
-            btn.classList.remove("error"); btn.textContent = "ABRIR";
-            if (!statusBloqueado) {
-              st.className = "status";
-              setTimeout(function() { st.textContent = ""; }, 400);
-            }
-          }, 4000);
-        }
-      }
-
-      if (topic === "garaje/token_generado") {
-        var btnGen = document.getElementById("btnGenerar");
-        btnGen.disabled = false; btnGen.textContent = "Generar enlace (1h)";
-        if (msg === "ERROR") {
-          document.getElementById("status").textContent = "Error: sin espacio para más tokens";
-          document.getElementById("status").className = "status err";
-          return;
-        }
-        urlActual = BASE_URL + msg;
-        document.getElementById("tokenGenerado").textContent = msg;
-        document.getElementById("urlGenerada").textContent = urlActual;
-        document.getElementById("enlaceGenerado").style.display = "block";
-        document.getElementById("btnCopiar").textContent = "Copiar enlace";
-        document.getElementById("btnCopiar").className = "btn-copiar";
-      }
-    });
+  function borrarCredencialesMQTT() {
+    if (!confirm(lang === "ca"
+      ? "Vols esborrar l'usuari i la contrasenya MQTT guardats en aquest mòbil?"
+      : "¿Quieres borrar el usuario y la contraseña MQTT guardados en este móvil?")) return;
+    localStorage.removeItem("mqtt_user");
+    localStorage.removeItem("mqtt_pass");
+    location.reload();
   }
 
-  function abrir() {
-    if (!client || !client.connected) return;
-    var btn = document.getElementById("btnAbrir");
-    var st  = document.getElementById("status");
-    btn.disabled = true; btn.textContent = "...";
-    if (!statusBloqueado) {
-      st.textContent = modoInvitado ? "Validando acceso..." : "Enviando orden...";
-      st.className = "status ok";
-    }
-    if (modoInvitado) {
-      client.publish("garaje/invitado", tokenInvitado);
-    } else {
-      client.publish("garaje/abrir", "1");
-      btn.classList.add("abierto"); btn.textContent = "✓";
-      setTimeout(function() {
-        btn.disabled = false; btn.classList.remove("abierto"); btn.textContent = "ABRIR";
-        if (!statusBloqueado) {
-          st.className = "status";
-          setTimeout(function() { st.textContent = ""; }, 400);
-        }
-      }, 3000);
-    }
-  }
-
-  function generarEnlace() {
-    if (!client || !client.connected) return;
-    var btnGen = document.getElementById("btnGenerar");
-    btnGen.disabled = true; btnGen.textContent = "Generando...";
-    document.getElementById("enlaceGenerado").style.display = "none";
-    client.publish("garaje/nuevo_token", "1");
-  }
-
-  function copiarEnlace() {
-    navigator.clipboard.writeText(urlActual).then(function() {
-      var btn = document.getElementById("btnCopiar");
-      btn.textContent = "✓ Copiado";
-      btn.className = "btn-copiar copiado";
-    });
-  }
-
-  window.onload = function() {
-    tokenInvitado = getToken();
-    if (tokenInvitado) {
-      modoInvitado = true;
-      document.getElementById("subtitulo").textContent = "Acceso de invitado";
-      document.getElementById("tokenBadge").innerHTML = "<div class='token-badge'>Token: <span>" + tokenInvitado + "</span></div>";
-    } else {
-      document.getElementById("secInvitar").style.display = "block";
-    }
-    conectar();
+  const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
+  const DAY_LABELS = {
+    ca: { 1:"DL", 2:"DT", 3:"DC", 4:"DJ", 5:"DV", 6:"DS", 0:"DG" },
+    es: { 1:"LU", 2:"MA", 3:"MI", 4:"JU", 5:"VI", 6:"SÁ", 0:"DO" }
   };
+  const DAY_FULL = {
+    ca: { 1:"dilluns", 2:"dimarts", 3:"dimecres", 4:"dijous", 5:"divendres", 6:"dissabte", 0:"diumenge" },
+    es: { 1:"lunes", 2:"martes", 3:"miércoles", 4:"jueves", 5:"viernes", 6:"sábado", 0:"domingo" }
+  };
+
+  const I18N = {
+    ca: {
+      lockTitle: "Accés Administrador", lockSub: "Introdueix el PIN de gestió",
+      appTitle: "Control d'Accessos", connecting: "Connectant a EMQX...",
+      connected: "Connectat a EMQX Cloud", disconnected: "Desconnectat - Reconnectant...",
+      newAccessTitle: "Nou accés o clauer", selectBox: "Destí d'accés", duration: "Durada de l'accés",
+      dur1h: "1 hora", dur2h: "2 hores", dur4h: "4 hores", dur8h: "8 hores",
+      dur24h: "24 hores (1 dia)", dur3d: "3 dies", dur7d: "7 dies",
+      durWeekly: "📅 Dies de la setmana (recurrent)", durPerm: "Permanent (Clauer / Fix)",
+      pickDaysLabel: "Selecciona els dies autoritzats (24 h cada dia):",
+      errNoDays: "Selecciona almenys un dia de la setmana",
+      clientLabel: "Nom client / clauer (màx. 22)", pinLabel: "Codi PIN o ID Clauer",
+      btnCreateSync: "Guardar i enviar al controlador",
+      remoteControl: "Obertura remota i presència",
+      sysActive: "SISTEMA ACTIU", sysLocked: "SISTEMA BLOQUEJAT",
+      btnOpenMain: "🚪 Obrir Porta Principal", btnLockAll: "🔒 Bloquejar TOT", btnUnlockAll: "🔓 Desbloquejar TOT",
+      openBox: "Obrir", lockBox: "Bloquejar", unlockBox: "Activar",
+      boxFree: "LLIURE", boxBusy: "OCUPAT", boxInside: "DINS",
+      selFree: "🟢 Lliure", selBusy: "🟠 Ocupat", gymName: "🏋️ Gimnàs",
+      selMainOnly: "🚪 Només Porta Principal (Clauer)", mainDoorTag: "🚪 Porta Principal",
+      keyfobBadge: "Clauer / Fix", weeklyBadge: "Setmanal", planFixed: "Fix",
+      noActivityBox: "Sense assignar", insideLabel: "🟢 DINS",
+      rfidDetected: (id) => `🏷️ Clauer detectat: ${id}`,
+      confirmBusyBox: (d) => `${d} ja té un codi actiu. Vols crear-ne un altre igualment?`,
+      activePinsTitle: "Codis i clauers actius", btnForceSync: "↻ Reenviar",
+      liveEvents: "Control d'entrades i sortides", btnClear: "Netejar",
+      tabIO: "🟢 Entrades / Sortides", tabTech: "⚙️ Registre tècnic",
+      noIO: "Encara no hi ha moviments d'entrada o sortida.",
+      entryWord: "ENTRADA", exitWord: "SORTIDA", stayWord: "Estada",
+      noPins: "Cap codi ni clauer actiu. Crea'n un a dalt per començar.",
+      statusPending: "Pendent 1r ús", statusUsed: "En ús", statusExpired: "Caducat",
+      validUntil: "Vàlid fins",
+      startsOnFirstUse: (durStr) => `Durada: ${durStr} (compta des del 1r accés)`,
+      weeklyText: (daysStr) => `Cada setmana: ${daysStr}`,
+      permanentText: "Accés permanent",
+      btnWhatsApp: "Enviar WhatsApp", btnRevoke: "Revocar",
+      toastSent: "Ordre enviada al controlador",
+      toastSynced: "Sincronitzat amb controlador i tots els mòbils",
+      confirmRevoke: "Vols eliminar aquest accés immediatament?",
+      waMsg: (destName, pin, durStr) =>
+        `Hola! Aquí tens el teu codi d'accés per a *${destName}*:\n\n🔑 Codi teclat: *${pin}#*\n_(Marca el número seguit de # tant per ENTRAR com per SORTIR)_\n\n🚪 Aquest codi obre la *Porta Principal* i *${destName}*.\n⏳ Durada: *${durStr}* (comença a comptar en el 1r accés).`,
+      waMsgWeekly: (destName, pin, daysStr) =>
+        `Hola! Aquí tens el teu codi d'accés setmanal per a *${destName}*:\n\n🔑 Codi teclat: *${pin}#*\n_(Marca el número seguit de # tant per ENTRAR com per SORTIR)_\n\n🚪 Obre la *Porta Principal* i *${destName}*.\n📅 Dies autoritzats: *${daysStr}* (tot el dia).`
+    },
+    es: {
+      lockTitle: "Acceso Administrador", lockSub: "Introduce el PIN de gestión",
+      appTitle: "Control de Accesos", connecting: "Conectando a EMQX...",
+      connected: "Conectado a EMQX Cloud", disconnected: "Desconectado - Reconectando...",
+      newAccessTitle: "Nuevo acceso o llavero", selectBox: "Destino de acceso", duration: "Duración del acceso",
+      dur1h: "1 hora", dur2h: "2 horas", dur4h: "4 horas", dur8h: "8 horas",
+      dur24h: "24 horas (1 día)", dur3d: "3 días", dur7d: "7 días",
+      durWeekly: "📅 Días de la semana (recurrente)", durPerm: "Permanente (Llavero / Fijo)",
+      pickDaysLabel: "Selecciona los días autorizados (24 h cada día):",
+      errNoDays: "Selecciona al menos un día de la semana",
+      clientLabel: "Nombre cliente / llavero (máx. 22)", pinLabel: "Código PIN o ID Llavero",
+      btnCreateSync: "Guardar y enviar al controlador",
+      remoteControl: "Apertura remota y presencia",
+      sysActive: "SISTEMA ACTIVO", sysLocked: "SISTEMA BLOQUEADO",
+      btnOpenMain: "🚪 Abrir Puerta Principal", btnLockAll: "🔒 Bloquear TODO", btnUnlockAll: "🔓 Desbloquear TODO",
+      openBox: "Abrir", lockBox: "Bloquear", unlockBox: "Activar",
+      boxFree: "LIBRE", boxBusy: "OCUPADO", boxInside: "DENTRO",
+      selFree: "🟢 Libre", selBusy: "🟠 Ocupado", gymName: "🏋️ Gimnasio",
+      selMainOnly: "🚪 Solo Puerta Principal (Llavero)", mainDoorTag: "🚪 Puerta Principal",
+      keyfobBadge: "Llavero / Fijo", weeklyBadge: "Semanal", planFixed: "Fijo",
+      noActivityBox: "Sin asignar", insideLabel: "🟢 DENTRO",
+      rfidDetected: (id) => `🏷️ Llavero detectado: ${id}`,
+      confirmBusyBox: (d) => `${d} ya tiene un código activo. ¿Quieres crear otro igualmente?`,
+      activePinsTitle: "Códigos y llaveros activos", btnForceSync: "↻ Reenviar",
+      liveEvents: "Control de entradas y salidas", btnClear: "Limpiar",
+      tabIO: "🟢 Entradas / Salidas", tabTech: "⚙️ Registro técnico",
+      noIO: "Todavía no hay movimientos de entrada o salida.",
+      entryWord: "ENTRADA", exitWord: "SALIDA", stayWord: "Estancia",
+      noPins: "Ningún código ni llavero activo. Crea uno arriba para empezar.",
+      statusPending: "Pendiente 1er uso", statusUsed: "En uso", statusExpired: "Caducado",
+      validUntil: "Válido hasta",
+      startsOnFirstUse: (durStr) => `Duración: ${durStr} (cuenta desde el 1er acceso)`,
+      weeklyText: (daysStr) => `Cada semana: ${daysStr}`,
+      permanentText: "Acceso permanente",
+      btnWhatsApp: "Enviar WhatsApp", btnRevoke: "Revocar",
+      toastSent: "Orden enviada al controlador",
+      toastSynced: "Sincronizado con controlador y todos los móviles",
+      confirmRevoke: "¿Quieres eliminar este acceso inmediatamente?",
+      waMsg: (destName, pin, durStr) =>
+        `¡Hola! Aquí tienes tu código de acceso para *${destName}*:\n\n🔑 Código teclado: *${pin}#*\n_(Marca el número seguido de # tanto para ENTRAR como para SALIR)_\n\n🚪 Este código abre la *Puerta Principal* y *${destName}*.\n⏳ Duración: *${durStr}* (empieza a contar en el 1er acceso).`,
+      waMsgWeekly: (destName, pin, daysStr) =>
+        `¡Hola! Aquí tienes tu código de acceso semanal para *${destName}*:\n\n🔑 Código teclado: *${pin}#*\n_(Marca el número seguido de # tanto para ENTRAR como para SALIR)_\n\n🚪 Abre la *Puerta Principal* y *${destName}*.\n📅 Días autorizados: *${daysStr}* (todo el día).`
+    }
+  };
+
+  let lang = localStorage.getItem("pwa_lang") || "ca";
+  let accesos = JSON.parse(localStorage.getItem("pwa_accesos") || "[]");
+  let sistemaBloqueado = JSON.parse(localStorage.getItem("pwa_sys_lock") || "false");
+  let boxBloqueado = JSON.parse(localStorage.getItem("pwa_box_lock") || "[false,false,false,false,false,false,false]");
+  if (boxBloqueado.length < 7) while (boxBloqueado.length < 7) boxBloqueado.push(false);
+  let boxStats = JSON.parse(localStorage.getItem("pwa_box_stats") || "{}");
+  let logs = JSON.parse(localStorage.getItem("pwa_logs") || "[]");
+  let ioLogs = JSON.parse(localStorage.getItem("pwa_io_logs") || "[]");
+  let stateUpdatedAt = Number(localStorage.getItem("pwa_state_ts") || "0");
+  let lastEspState = null;
+  let selectedDaysMask = 0;
+  let currentLogTab = "io";
+  let client = null;
+  let adminBuffer = "";
+
+  function getDestinoNombre(boxNum) {
+    if (boxNum === 0) return I18N[lang].mainDoorTag;
+    if (boxNum === 6) return I18N[lang].gymName;
+    return `Box ${boxNum}`;
+  }
+
+  function formatearDiasMask(mask, full = false) {
+    const dict = full ? DAY_FULL[lang] : DAY_LABELS[lang];
+    return DAY_ORDER.filter(d => (mask & (1 << d)) !== 0).map(d => dict[d]).join(", ");
+  }
+
+  function formatearDuracion(seg) {
+    const mins = Math.round(seg / 60);
+    if (mins < 60) return `${mins} min`;
+    const horas = Math.floor(mins / 60);
+    const remMins = mins % 60;
+    if (horas < 24) return remMins > 0 ? `${horas}h ${remMins}m` : (horas === 1 ? "1 hora" : (lang === "ca" ? `${horas} hores` : `${horas} horas`));
+    const dias = Math.round(horas / 24);
+    return dias === 1 ? (lang === "ca" ? "1 dia" : "1 día") : (lang === "ca" ? `${dias} dies` : `${dias} días`);
+  }
+
+  function getHorarioCorto(acc) {
+    if (!acc) return "";
+    if (acc.diasMask && acc.diasMask > 0) {
+      return formatearDiasMask(acc.diasMask, false);
+    }
+    const durSeg = acc.duracion || (acc.fin - acc.inicio);
+    if (durSeg > 365 * 86400) return I18N[lang].planFixed;
+    return formatearDuracion(durSeg);
+  }
+
+  function onDurationChange() {
+    const isWeekly = document.getElementById("selDuration").value === "weekly";
+    document.getElementById("daysPicker").classList.toggle("show", isWeekly);
+  }
+
+  function toggleDayBit(dayBit) {
+    selectedDaysMask ^= (1 << dayBit);
+    renderDaysPicker();
+  }
+
+  function renderDaysPicker() {
+    const grid = document.getElementById("daysGrid");
+    grid.innerHTML = DAY_ORDER.map(d => {
+      const act = (selectedDaysMask & (1 << d)) !== 0;
+      return `<button type="button" class="day-btn ${act ? "active" : ""}" onclick="toggleDayBit(${d})">${DAY_LABELS[lang][d]}</button>`;
+    }).join("");
+  }
+
+  function setLogTab(tab) {
+    currentLogTab = tab;
+    document.getElementById("tabIO").classList.toggle("active", tab === "io");
+    document.getElementById("tabTech").classList.toggle("active", tab === "tech");
+    document.getElementById("ioList").style.display = tab === "io" ? "flex" : "none";
+    document.getElementById("logList").style.display = tab === "tech" ? "flex" : "none";
+  }
+
+  function updatePinDots(isError = false) {
+    document.querySelectorAll("#pinDots .pin-dot").forEach((d, idx) => {
+      d.classList.remove("filled", "error");
+      if (isError) d.classList.add("error");
+      else if (idx < adminBuffer.length) d.classList.add("filled");
+    });
+  }
+
+  function pressPin(digit) {
+    if (adminBuffer.length >= 4) return;
+    adminBuffer += digit;
+    updatePinDots(false);
+    if (adminBuffer.length === 4) {
+      if (adminBuffer === ADMIN_PIN) {
+        sessionStorage.setItem("pwa_unlocked", "1");
+        document.getElementById("lockScreen").style.display = "none";
+        adminBuffer = "";
+        updatePinDots(false);
+      } else {
+        updatePinDots(true);
+        setTimeout(() => { adminBuffer = ""; updatePinDots(false); }, 450);
+      }
+    }
+  }
+
+  function delAdminPin() { adminBuffer = adminBuffer.slice(0, -1); updatePinDots(false); }
+  function clearAdminPin() { adminBuffer = ""; updatePinDots(false); }
+  function lockApp() {
+    sessionStorage.removeItem("pwa_unlocked");
+    adminBuffer = "";
+    updatePinDots(false);
+    document.getElementById("lockScreen").style.display = "flex";
+  }
+
+  if (sessionStorage.getItem("pwa_unlocked") === "1") {
+    document.getElementById("lockScreen").style.display = "none";
+  }
+
+  function publicarEstadoNube() {
+    if (!client || !client.connected) return;
+    stateUpdatedAt = Date.now();
+    localStorage.setItem("pwa_state_ts", String(stateUpdatedAt));
+    client.publish(TOPIC_STATE, JSON.stringify({
+      updatedAt: stateUpdatedAt, accesos, sistemaBloqueado, boxBloqueado, boxStats, ioLogs: ioLogs.slice(0, 30)
+    }), { qos: 1, retain: true });
+  }
+
+  function aplicarEstadoNube(snapshot) {
+    if (!snapshot || !Array.isArray(snapshot.accesos)) return;
+    const remoteTs = Number(snapshot.updatedAt || 0);
+    if (remoteTs > 0 && remoteTs === stateUpdatedAt) return;
+
+    stateUpdatedAt = remoteTs || Date.now();
+    accesos = snapshot.accesos;
+    sistemaBloqueado = Boolean(snapshot.sistemaBloqueado);
+    if (Array.isArray(snapshot.boxBloqueado)) {
+      boxBloqueado = snapshot.boxBloqueado;
+      while (boxBloqueado.length < 7) boxBloqueado.push(false);
+    }
+    if (snapshot.boxStats && typeof snapshot.boxStats === "object") {
+      boxStats = snapshot.boxStats;
+      localStorage.setItem("pwa_box_stats", JSON.stringify(boxStats));
+    }
+    if (Array.isArray(snapshot.ioLogs) && snapshot.ioLogs.length > 0) {
+      ioLogs = snapshot.ioLogs;
+      localStorage.setItem("pwa_io_logs", JSON.stringify(ioLogs));
+    }
+
+    localStorage.setItem("pwa_state_ts", String(stateUpdatedAt));
+    if (lastEspState) {
+      aplicarEstadoESP32(lastEspState);
+    } else {
+      saveState();
+      renderPins();
+      renderIOLogs();
+    }
+  }
+
+  // Fusiona la verdad real del ESP32 (NVS) conservando nombres (nota) y horarios de la app
+  function aplicarEstadoESP32(esp) {
+    if (!esp || !Array.isArray(esp.lista)) return;
+    lastEspState = esp;
+
+    if (typeof esp.sysLock === "boolean") {
+      sistemaBloqueado = esp.sysLock;
+    }
+    if (Array.isArray(esp.boxLock) && esp.boxLock.length >= 6) {
+      for (let i = 1; i <= 6; i++) {
+        boxBloqueado[i] = Boolean(esp.boxLock[i - 1]);
+      }
+    }
+
+    accesos = esp.lista.map(item => {
+      const prev = accesos.find(a => String(a.pin) === String(item.pin));
+      return {
+        pin: String(item.pin),
+        box: Number(item.box || 0),
+        inicio: Number(item.inicio || 0),
+        fin: Number(item.fin || 0),
+        duracion: Number(item.duracion || 86400),
+        usado: Boolean(item.usado),
+        diasMask: Number(item.diasMask || 0),
+        dentro: Boolean(item.dentro),
+        horaEntrada: prev ? (prev.horaEntrada || "") : "",
+        horaSalida: prev ? (prev.horaSalida || "") : "",
+        tsEntrada: Number(item.ultMov || (prev ? prev.tsEntrada : 0)),
+        nota: prev ? (prev.nota || "") : ""
+      };
+    });
+
+    saveState();
+    renderPins();
+    renderIOLogs();
+  }
+
+  function initMQTT() {
+    const clientId = "PWA_Admin_" + Math.random().toString(16).substring(2, 8);
+    client = mqtt.connect(BROKER_URL, {
+      clientId, username: MQTT_USER, password: MQTT_PASS, reconnectPeriod: 3000, clean: true
+    });
+
+    client.on("connect", () => {
+      document.getElementById("connDot").classList.add("online");
+      document.getElementById("connText").textContent = I18N[lang].connected;
+      client.subscribe(TOPIC_EVENTS);
+      client.subscribe(TOPIC_STATE);
+      client.subscribe(TOPIC_ESP_STATE);
+    });
+
+    client.on("close", () => {
+      document.getElementById("connDot").classList.remove("online");
+      document.getElementById("connText").textContent = I18N[lang].disconnected;
+    });
+
+    client.on("message", (topic, payload) => {
+      try {
+        const data = JSON.parse(payload.toString());
+        if (topic === TOPIC_STATE) aplicarEstadoNube(data);
+        else if (topic === TOPIC_ESP_STATE) aplicarEstadoESP32(data);
+        else if (topic === TOPIC_EVENTS) procesarEventoESP32(data);
+      } catch (e) { console.error(e); }
+    });
+  }
+
+  function publishCmd(obj) {
+    if (!client || !client.connected) { showToast("MQTT offline"); return false; }
+    client.publish(TOPIC_CMD, JSON.stringify(obj), { qos: 1 });
+    return true;
+  }
+
+  function procesarEventoESP32(ev) {
+    const ahoraSec = Math.floor(Date.now() / 1000);
+    const hora = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const horaFull = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    const fechaCorta = new Date().toLocaleDateString(lang === "ca" ? "ca-ES" : "es-ES", { day: "2-digit", month: "2-digit" });
+    const pinStr = String(ev.detalle || "").trim();
+    const boxNum = Number(ev.box || 0);
+
+    // Autocompletar casilla PIN/Clauer al pasar un llavero RFID no asignado (5-10 dígitos)
+    if (ev.tipo === "denegado_invalido" && /^\d{5,10}$/.test(pinStr)) {
+      const inp = document.getElementById("inpPin");
+      if (inp) {
+        inp.value = pinStr;
+        inp.classList.add("rfid-flash");
+        setTimeout(() => inp.classList.remove("rfid-flash"), 2000);
+      }
+      showToast(I18N[lang].rfidDetected(pinStr));
+    }
+
+    if ((ev.tipo === "entrada" || ev.tipo === "salida") && pinStr) {
+      let acc = accesos.find(a => String(a.pin) === pinStr);
+      let nombre = acc && acc.nota ? acc.nota : `PIN ${pinStr}`;
+      let estanciaTxt = "";
+
+      if (acc) {
+        if (ev.tipo === "entrada") {
+          acc.dentro = true;
+          acc.horaEntrada = hora;
+          acc.tsEntrada = ahoraSec;
+          if (ev.primerUso && !acc.usado) {
+            acc.usado = true;
+            if (!acc.diasMask) {
+              acc.inicio = ahoraSec;
+              acc.fin = ev.fin ? Number(ev.fin) : (ahoraSec + (acc.duracion || 86400));
+            }
+          }
+        } else {
+          if (acc.tsEntrada && ahoraSec > acc.tsEntrada) {
+            estanciaTxt = formatearDuracion(ahoraSec - acc.tsEntrada);
+          }
+          acc.dentro = false;
+          acc.horaSalida = hora;
+          acc.tsEntrada = 0;
+        }
+      }
+
+      if (boxNum >= 1 && boxNum <= 6) {
+        const prev = boxStats[boxNum] || {};
+        if (ev.tipo === "entrada") {
+          boxStats[boxNum] = {
+            pin: pinStr,
+            nombre: acc && acc.nota ? acc.nota : "",
+            entrada: hora,
+            salida: "",
+            dentro: true
+          };
+        } else {
+          boxStats[boxNum] = {
+            pin: pinStr,
+            nombre: acc && acc.nota ? acc.nota : (prev.nombre || ""),
+            entrada: (prev.pin === pinStr && prev.entrada) ? prev.entrada : "—",
+            salida: hora,
+            dentro: false
+          };
+        }
+        localStorage.setItem("pwa_box_stats", JSON.stringify(boxStats));
+      }
+
+      ioLogs.unshift({
+        tipo: ev.tipo,
+        nombre,
+        pin: pinStr,
+        box: boxNum,
+        hora: `${fechaCorta} ${hora}`,
+        estancia: estanciaTxt
+      });
+      if (ioLogs.length > 40) ioLogs.pop();
+      localStorage.setItem("pwa_io_logs", JSON.stringify(ioLogs));
+
+      saveState();
+      renderPins();
+      renderIOLogs();
+      publicarEstadoNube();
+    }
+
+    if (ev.tipo === "reset_medianoche") {
+      accesos.forEach(a => { a.dentro = false; a.tsEntrada = 0; });
+      Object.keys(boxStats).forEach(k => { if (boxStats[k]) boxStats[k].dentro = false; });
+      localStorage.setItem("pwa_box_stats", JSON.stringify(boxStats));
+      saveState();
+      renderPins();
+    }
+    if (ev.tipo === "estado_bloqueo_sistema") {
+      sistemaBloqueado = (ev.detalle === "BLOQUEADO");
+      saveState();
+      renderSecurity();
+    }
+    if (ev.tipo === "estado_bloqueo_box" && boxNum >= 1 && boxNum <= 6) {
+      boxBloqueado[boxNum] = (ev.detalle === "BLOQUEADO");
+      saveState();
+      renderSecurity();
+    }
+
+    const isErr = ev.tipo.startsWith("denegado");
+    const isOk = ev.tipo === "entrada" || ev.tipo === "salida" || ev.tipo.includes("abre") || ev.tipo === "online";
+    const destLog = boxNum ? `(${boxNum === 6 ? "Gimnàs" : "Box " + boxNum})` : "";
+    logs.unshift({
+      hora: horaFull,
+      texto: `${ev.tipo} ${destLog} — ${pinStr}`,
+      cls: isErr ? "err" : (isOk ? "ok" : "")
+    });
+    if (logs.length > 40) logs.pop();
+    localStorage.setItem("pwa_logs", JSON.stringify(logs));
+    renderLogs();
+  }
+
+  function genRandomPin() {
+    let pin;
+    do { pin = String(Math.floor(1000 + Math.random() * 9000)); }
+    while (accesos.some(a => String(a.pin) === pin));
+    document.getElementById("inpPin").value = pin;
+  }
+
+  function isBoxOcupado(boxNum) {
+    if (boxNum < 1 || boxNum > 6) return false;
+    const ahoraSec = Math.floor(Date.now() / 1000);
+    const hoyBit = 1 << (new Date().getDay());
+    return accesos.some(a => a.box === boxNum && (a.diasMask ? ((a.diasMask & hoyBit) !== 0) : (ahoraSec <= a.fin)));
+  }
+
+  function crearAcceso() {
+    const box = parseInt(document.getElementById("selBox").value, 10);
+    const durVal = document.getElementById("selDuration").value;
+    const nota = document.getElementById("inpNote").value.trim().slice(0, 22);
+    const pin = document.getElementById("inpPin").value.trim();
+
+    if (!/^\d{4,10}$/.test(pin)) { showToast("PIN / Clauer: 4-10 dígits"); return; }
+
+    let diasMask = 0;
+    let mins = 1440;
+    if (durVal === "weekly") {
+      if (selectedDaysMask === 0) { showToast(I18N[lang].errNoDays); return; }
+      diasMask = selectedDaysMask;
+      mins = 5256000;
+    } else {
+      mins = parseInt(durVal, 10);
+    }
+
+    if (box >= 1 && isBoxOcupado(box)) {
+      if (!confirm(I18N[lang].confirmBusyBox(getDestinoNombre(box)))) return;
+    }
+
+    const ahoraSec = Math.floor(Date.now() / 1000);
+    const duracionSec = mins * 60;
+    const finInicialSec = (diasMask > 0) ? (ahoraSec + 315360000) : ((box >= 1) ? (ahoraSec + 7 * 86400) : (ahoraSec + duracionSec));
+
+    accesos = accesos.filter(a => String(a.pin) !== pin);
+    accesos.unshift({
+      pin, box, inicio: ahoraSec - 60, fin: finInicialSec, duracion: duracionSec,
+      usado: false, diasMask, dentro: false, horaEntrada: "", horaSalida: "", tsEntrada: 0, nota
+    });
+
+    document.getElementById("inpNote").value = "";
+    genRandomPin();
+    saveState();
+    renderPins();
+    syncListaConESP32();
+  }
+
+  function revocarPin(pin) {
+    if (!confirm(I18N[lang].confirmRevoke)) return;
+    const eliminado = accesos.find(a => String(a.pin) === String(pin));
+    accesos = accesos.filter(a => String(a.pin) !== String(pin));
+    if (eliminado && boxStats[eliminado.box] && String(boxStats[eliminado.box].pin) === String(pin)) {
+      delete boxStats[eliminado.box];
+      localStorage.setItem("pwa_box_stats", JSON.stringify(boxStats));
+    }
+    saveState();
+    renderPins();
+    syncListaConESP32();
+  }
+
+  function syncListaConESP32() {
+    const payloadLista = accesos.map(a => ({
+      pin: String(a.pin), box: a.box, inicio: a.inicio, fin: a.fin,
+      duracion: a.duracion || (a.fin - a.inicio), usado: a.usado,
+      diasMask: a.diasMask || 0, dentro: Boolean(a.dentro), ultMov: a.tsEntrada || 0
+    }));
+    publicarEstadoNube();
+    if (publishCmd({ cmd: "sync_codigos", lista: payloadLista })) showToast(I18N[lang].toastSynced);
+  }
+
+  function activarPortalWiFi() {
+    if (!confirm(lang === "ca"
+      ? "Vols activar el punt d'accés Wi-Fi del controlador (Accessos-Local-Config) durant 10 minuts?"
+      : "¿Quieres activar el punto de acceso Wi-Fi del controlador (Accessos-Local-Config) durante 10 minutos?")) return;
+    if (publishCmd({ cmd: "activar_portal_wifi" })) showToast("Wi-Fi AP: Accessos-Local-Config (192.168.4.1)");
+  }
+
+  function enviarWhatsApp(pin) {
+    const acc = accesos.find(a => String(a.pin) === String(pin));
+    if (!acc || acc.box === 0) return;
+    const destClean = acc.box === 6 ? (lang === "ca" ? "el Gimnàs" : "el Gimnasio") : `el Box ${acc.box}`;
+    let text = "";
+    if (acc.diasMask > 0) {
+      text = I18N[lang].waMsgWeekly(destClean, acc.pin, formatearDiasMask(acc.diasMask, true));
+    } else {
+      text = I18N[lang].waMsg(destClean, acc.pin, formatearDuracion(acc.duracion || (acc.fin - acc.inicio)));
+    }
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+  }
+
+  function cmdAbrirPrincipal() {
+    if (publishCmd({ cmd: "abrir_principal" })) showToast(I18N[lang].toastSent);
+  }
+  function cmdAbrirBox(box) {
+    if (publishCmd({ cmd: "abrir_box", box })) showToast(`${getDestinoNombre(box)}: ${I18N[lang].toastSent}`);
+  }
+  function toggleSystemLock() {
+    sistemaBloqueado = !sistemaBloqueado;
+    saveState(); renderSecurity(); publicarEstadoNube();
+    publishCmd({ cmd: "bloquear_sistema", estado: sistemaBloqueado });
+  }
+  function toggleBoxLock(box) {
+    boxBloqueado[box] = !boxBloqueado[box];
+    saveState(); renderSecurity(); publicarEstadoNube();
+    publishCmd({ cmd: "bloquear_box", box, estado: boxBloqueado[box] });
+  }
+
+  function actualizarSelectorBoxes() {
+    const t = I18N[lang];
+    const sel = document.getElementById("selBox");
+    const valActual = sel.value !== "" ? sel.value : "1";
+    let html = "";
+    for (let i = 1; i <= 6; i++) {
+      html += `<option value="${i}">${getDestinoNombre(i)} (${isBoxOcupado(i) ? t.selBusy : t.selFree})</option>`;
+    }
+    html += `<option value="0">${t.selMainOnly}</option>`;
+    sel.innerHTML = html;
+    sel.value = valActual;
+  }
+
+  function renderSecurity() {
+    const t = I18N[lang];
+    const ahoraSec = Math.floor(Date.now() / 1000);
+    const hoyBit = 1 << (new Date().getDay());
+
+    const sysBadge = document.getElementById("sysLockBadge");
+    const btnSys = document.getElementById("btnSysLock");
+    sysBadge.textContent = sistemaBloqueado ? t.sysLocked : t.sysActive;
+    sysBadge.className = "badge " + (sistemaBloqueado ? "badge-lock" : "badge-ok");
+    btnSys.textContent = sistemaBloqueado ? t.btnUnlockAll : t.btnLockAll;
+    btnSys.className = sistemaBloqueado ? "btn-warning" : "btn-danger";
+
+    const grid = document.getElementById("boxesGrid");
+    grid.innerHTML = "";
+    for (let i = 1; i <= 6; i++) {
+      const locked = boxBloqueado[i];
+      const ocupado = isBoxOcupado(i);
+
+      const accDentro = accesos.find(a => a.box === i && a.dentro);
+      const accMov    = accesos.find(a => a.box === i && (a.horaEntrada || a.horaSalida));
+      const accActivo = accesos.find(a => a.box === i && (a.diasMask ? ((a.diasMask & hoyBit) !== 0) : (ahoraSec <= a.fin)));
+
+      // Horario contratado a mostrar junto al nombre del Box
+      const accPlan = accDentro || accActivo || (boxStats[i] && accesos.find(a => String(a.pin) === String(boxStats[i].pin)));
+      const planTxt = accPlan ? getHorarioCorto(accPlan) : "";
+      const planHtml = planTxt ? `<span class="box-plan" title="${planTxt}">${planTxt}</span>` : "";
+
+      let st = null;
+      if (accDentro) {
+        st = { pin: accDentro.pin, nombre: accDentro.nota || "", entrada: accDentro.horaEntrada || "—", salida: "—", dentro: true };
+      } else if (boxStats[i] && boxStats[i].pin) {
+        st = boxStats[i];
+      } else if (accMov) {
+        st = { pin: accMov.pin, nombre: accMov.nota || "", entrada: accMov.horaEntrada || "—", salida: accMov.horaSalida || "—", dentro: false };
+      } else if (accActivo) {
+        st = { pin: accActivo.pin, nombre: accActivo.nota || "", entrada: "—", salida: "—", dentro: false };
+      }
+
+      const usuarioDentro = Boolean(st && st.dentro);
+
+      const div = document.createElement("div");
+      div.className = "box-item" + (locked ? " locked" : (usuarioDentro ? " inside" : (ocupado ? " occupied" : "")));
+
+      const badgeClass = locked ? "badge-lock" : (usuarioDentro ? "badge-ok" : (ocupado ? "badge-pend" : "badge-ok"));
+      const badgeText = locked ? "LOCK" : (usuarioDentro ? t.boxInside : (ocupado ? t.boxBusy : t.boxFree));
+      const openBtnClass = ocupado ? "btn-occupied" : "btn-primary";
+      const tituloCard = i === 6 ? t.gymName : `Box ${i}`;
+
+      let infoHtml = `<div style="text-align:center; opacity:0.65;">${t.noActivityBox}</div>`;
+      if (st && st.pin) {
+        const nomTxt = st.nombre ? ` · ${st.nombre}` : "";
+        infoHtml = `
+          <div class="box-info-pin">🔑 ${st.pin}${nomTxt}</div>
+          <div class="box-info-times">
+            <span class="time-in">🟢 E: ${st.entrada || "—"}</span>
+            <span class="time-out">🔵 S: ${st.salida || "—"}</span>
+          </div>
+        `;
+      }
+
+      div.innerHTML = `
+        <div class="box-head">
+          <div class="box-title-wrap">
+            <span>${tituloCard}</span>
+            ${planHtml}
+          </div>
+          <span class="badge ${badgeClass}">${badgeText}</span>
+        </div>
+        <div class="box-info">${infoHtml}</div>
+        <div class="box-actions">
+          <button class="${openBtnClass} btn-sm" onclick="cmdAbrirBox(${i})">🚪 ${t.openBox}</button>
+          <button class="${locked ? "btn-warning" : "btn-ghost"} btn-sm" onclick="toggleBoxLock(${i})">
+            ${locked ? "🔓 " + t.unlockBox : "🔒 " + t.lockBox}
+          </button>
+        </div>
+      `;
+      grid.appendChild(div);
+    }
+    actualizarSelectorBoxes();
+  }
+
+  function renderIOLogs() {
+    const t = I18N[lang];
+    const list = document.getElementById("ioList");
+    if (ioLogs.length === 0) {
+      list.innerHTML = `<div style="color:var(--muted); font-size:0.84rem; text-align:center; padding:14px 0;">${t.noIO}</div>`;
+      return;
+    }
+    list.innerHTML = ioLogs.map(item => {
+      const isOut = item.tipo === "salida";
+      const badge = isOut
+        ? `<span class="badge badge-exit">🔵 ${t.exitWord}</span>`
+        : `<span class="badge badge-ok">🟢 ${t.entryWord}</span>`;
+      const est = item.estancia ? ` · ${t.stayWord}: <strong>${item.estancia}</strong>` : "";
+      return `
+        <div class="io-row ${isOut ? "out" : ""}">
+          <div class="io-main">
+            <div class="io-title">${item.nombre}</div>
+            <div class="io-sub">${getDestinoNombre(item.box)}${est}</div>
+          </div>
+          <div class="io-right">
+            ${badge}
+            <div class="io-time">${item.hora}</div>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function renderPins() {
+    const t = I18N[lang];
+    const list = document.getElementById("pinsList");
+    if (accesos.length === 0) {
+      list.innerHTML = `<div style="color:var(--muted); font-size:0.85rem; text-align:center; padding:14px 0;">${t.noPins}</div>`;
+      renderSecurity();
+      return;
+    }
+
+    const ahoraSec = Math.floor(Date.now() / 1000);
+    list.innerHTML = accesos.map(a => {
+      const esClauer = (a.box === 0);
+      const esSemanal = (a.diasMask && a.diasMask > 0);
+      const durSeg = a.duracion || (a.fin - a.inicio);
+      const esPermanent = !esSemanal && durSeg > (365 * 86400);
+      const caducado = !esSemanal && (ahoraSec > a.fin);
+      const finStr = new Date(a.fin * 1000).toLocaleString(lang === "ca" ? "ca-ES" : "es-ES", {
+        day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"
+      });
+
+      let badgeHtml = `<span class="badge badge-pend">${t.statusPending}</span>`;
+      if (a.dentro) badgeHtml = `<span class="badge badge-ok">${t.insideLabel}</span>`;
+      else if (esSemanal) badgeHtml = `<span class="badge badge-week">📅 ${t.weeklyBadge}</span>`;
+      else if (caducado) badgeHtml = `<span class="badge badge-lock">${t.statusExpired}</span>`;
+      else if (esClauer || esPermanent) badgeHtml = `<span class="badge badge-ok">${t.keyfobBadge}</span>`;
+      else if (a.usado) badgeHtml = `<span class="badge badge-ok">${t.statusUsed}</span>`;
+
+      let validezDisplay = "";
+      if (esSemanal) validezDisplay = t.weeklyText(formatearDiasMask(a.diasMask, false));
+      else if (esPermanent) validezDisplay = t.permanentText;
+      else if (!esClauer && !a.usado && !caducado) validezDisplay = t.startsOnFirstUse(formatearDuracion(durSeg));
+      else validezDisplay = `${t.validUntil}: <strong>${finStr}</strong>`;
+
+      return `
+        <div class="pin-card" style="${caducado ? "opacity:0.6;" : ""}">
+          <div class="pin-top">
+            <div>
+              <span class="pin-code">${esClauer ? "🏷️ " + a.pin : a.pin + "#"}</span>
+              <span style="font-weight:700; color:${esClauer ? "#6ee7b7" : "#93c5fd"}; margin-left:8px;">${getDestinoNombre(a.box)}</span>
+            </div>
+            ${badgeHtml}
+          </div>
+          <div class="pin-meta">${a.nota ? `<strong>${a.nota}</strong> · ` : ""}${validezDisplay}</div>
+          <div class="pin-actions">
+            ${!esClauer ? `<button class="btn-wa btn-sm" onclick="enviarWhatsApp('${a.pin}')">📲 ${t.btnWhatsApp}</button>` : ""}
+            <button class="btn-ghost btn-sm" style="color:#fca5a5;" onclick="revocarPin('${a.pin}')">🗑 ${t.btnRevoke}</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+    renderSecurity();
+  }
+
+  function renderLogs() {
+    const list = document.getElementById("logList");
+    list.innerHTML = logs.map(l => `
+      <div class="log-row ${l.cls}">
+        <span>${l.texto}</span>
+        <span style="color:var(--muted); white-space:nowrap;">${l.hora}</span>
+      </div>
+    `).join("");
+  }
+
+  function clearLogs() {
+    if (currentLogTab === "io") {
+      ioLogs = [];
+      boxStats = {};
+      localStorage.setItem("pwa_io_logs", "[]");
+      localStorage.setItem("pwa_box_stats", "{}");
+      renderIOLogs();
+      renderSecurity();
+      publicarEstadoNube();
+    } else {
+      logs = [];
+      localStorage.setItem("pwa_logs", "[]");
+      renderLogs();
+    }
+  }
+
+  function setLang(newLang) {
+    lang = newLang;
+    localStorage.setItem("pwa_lang", lang);
+    document.getElementById("btnCa").classList.toggle("active", lang === "ca");
+    document.getElementById("btnEs").classList.toggle("active", lang === "es");
+    document.querySelectorAll("[data-i18n]").forEach(el => {
+      const key = el.getAttribute("data-i18n");
+      if (I18N[lang][key]) el.textContent = I18N[lang][key];
+    });
+    if (client && client.connected) document.getElementById("connText").textContent = I18N[lang].connected;
+    renderDaysPicker();
+    renderSecurity();
+    renderPins();
+    renderIOLogs();
+  }
+
+  function saveState() {
+    localStorage.setItem("pwa_accesos", JSON.stringify(accesos));
+    localStorage.setItem("pwa_sys_lock", JSON.stringify(sistemaBloqueado));
+    localStorage.setItem("pwa_box_lock", JSON.stringify(boxBloqueado));
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    setTimeout(() => el.classList.remove("show"), 2400);
+  }
+
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+  genRandomPin();
+  renderDaysPicker();
+  setLang(lang);
+  renderLogs();
+  setInterval(() => { renderPins(); }, 30000);
+  initMQTT();
 </script>
 </body>
 </html>
